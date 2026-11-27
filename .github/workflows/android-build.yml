@@ -1,0 +1,54 @@
+name: Build Velora APKs
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '*.zip'
+      - '.github/workflows/android-build.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Extract Velora project
+        run: |
+          ZIP_FILE=$(find . -maxdepth 1 -type f -name '*.zip' | head -n 1)
+          test -n "$ZIP_FILE"
+          mkdir project
+          unzip -q "$ZIP_FILE" -d project
+          PROJECT_DIR=$(find project -name settings.gradle.kts -printf '%h\n' | head -n 1)
+          test -n "$PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Install Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build all APKs
+        run: |
+          cd "$PROJECT_DIR"
+          gradle :photo:assembleDebug :motion:assembleDebug :draw:assembleDebug
+
+      - name: Upload APK files
+        uses: actions/upload-artifact@v4
+        with:
+          name: Velora-APK-files
+          path: |
+            ${{ env.PROJECT_DIR }}/photo/build/outputs/apk/debug/*.apk
+            ${{ env.PROJECT_DIR }}/motion/build/outputs/apk/debug/*.apk
+            ${{ env.PROJECT_DIR }}/draw/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
